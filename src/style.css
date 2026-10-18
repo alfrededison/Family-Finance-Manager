@@ -448,6 +448,14 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
   border-left: 1px solid var(--border);
 }
 #ph-list table th:last-child { background: var(--surface-2); }
+
+/* Ghi chú / thay đổi dài: giữ xuống dòng gốc và ngắt dòng thay vì kéo dài bảng. */
+#ph-list td.ph-text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  min-width: 180px;
+  max-width: 320px;
+}
 #ph-list table tr:hover td:last-child { background: var(--surface-2); }
 
 .pos { color: var(--success); }

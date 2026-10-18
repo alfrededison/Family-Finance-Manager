@@ -323,24 +323,24 @@ function renderTable(rows) {
     <div class="table-wrap"><table>
       <thead>
         <tr>
+          <th>Thời gian</th>
           <th>Tài sản</th>
           <th>Thay đổi</th>
           <th>Loại</th>
           <th>Nguồn</th>
           <th>Ghi chú</th>
-          <th>Thời gian</th>
           <th></th>
         </tr>
       </thead>
       <tbody>
         ${rows.map((r) => `
           <tr>
+            <td class="muted-sm">${fmtDatetime(r.recorded_at)}</td>
             <td>${escapeHtml(r.asset_name)}</td>
-            <td>${fmtChanges(r)}</td>
+            <td class="ph-text">${fmtChanges(r)}</td>
             <td>${fmtType(r.type)}</td>
             <td>${fmtSource(r.source)}</td>
-            <td class="muted-sm">${escapeHtml(r.note || '')}</td>
-            <td class="muted-sm">${fmtDatetime(r.recorded_at)}</td>
+            <td class="muted-sm ph-text">${escapeHtml(r.note || '')}</td>
             <td>${undoButton(r)}</td>
           </tr>
         `).join('')}
