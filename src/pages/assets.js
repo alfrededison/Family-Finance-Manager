@@ -15,6 +15,32 @@ const PAGE_SIZE = 20;
 // `notify.maturity_days_ahead` (default 3) on page load.
 let maturityWarnDays = 3;
 
+// Loan interest payments the user marked as already received/paid ahead of
+// the due date: { [assetId]: 'YYYY-MM-DD' }. Stored in user-setting
+// `notify.interest_done` so the daily push skips them too. An entry only
+// matches that one payment date, so it goes stale on its own once the date
+// passes.
+const INTEREST_DONE_KEY = 'notify.interest_done';
+let interestDone = {};
+
+function isInterestDone(a, date) {
+  return !!date && interestDone[a.id] === date;
+}
+
+function isLoanInterestEvent(kind, a) {
+  return (kind === 'receive' || kind === 'pay') && (a.group_id === 'cho-vay' || a.group_id === 'di-vay');
+}
+
+async function saveInterestDone(assetId, date) {
+  const today = new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD, local
+  const next = {};
+  for (const [id, d] of Object.entries(interestDone)) if (d >= today) next[id] = d;
+  if (date) next[assetId] = date;
+  else delete next[assetId];
+  await api.post('/user-settings', { key: INTEREST_DONE_KEY, value: next });
+  interestDone = next;
+}
+
 export async function renderAssets(view) {
   const hashQuery = window.location.hash.split('?')[1] || '';
   const urlParams = new URLSearchParams(hashQuery);
@@ -46,6 +72,7 @@ export async function renderAssets(view) {
     api.get('/user-settings'),
   ]);
   maturityWarnDays = Number(userSettings['notify.maturity_days_ahead']) || 3;
+  interestDone = userSettings[INTEREST_DONE_KEY] || {};
 
   const allAssets = initSubtype ? rawAll.filter((a) => a.subtype === initSubtype) : rawAll;
   const assets = applyAvailableFilter(allAssets, initAvailable);
@@ -144,7 +171,7 @@ export async function renderAssets(view) {
       (vw === 'grouped'  ? renderGroupedView(sorted)
        : vw === 'timeline' ? renderTimelineView(sorted)
        : renderFlatView(sorted, currentPage));
-    bindRowActions(currentAssets, members, reload);
+    bindRowActions(currentAssets, members, reload, redisplay);
     document.querySelectorAll('#asset-list [data-page]').forEach((btn) => {
       btn.onclick = () => { currentPage = Number(btn.dataset.page); redisplay(); };
     });
@@ -359,8 +386,10 @@ function renderTimelineView(assets) {
     <div class="timeline">
       ${[...byDate.entries()].map(([date, evts]) => {
         const { text, rel, overdue, isToday, upcoming } = timelineDateLabel(date);
+        // Nothing left to act on that day → drop the today/upcoming highlight.
+        const allDone = evts.every((e) => isLoanInterestEvent(e.kind, e.a) && isInterestDone(e.a, date));
         return `
-          <div class="tl-day${overdue ? ' overdue' : ''}${isToday ? ' today' : ''}${upcoming ? ' upcoming' : ''}">
+          <div class="tl-day${overdue ? ' overdue' : ''}${isToday && !allDone ? ' today' : ''}${upcoming && !allDone ? ' upcoming' : ''}">
             <div class="tl-date">
               <span class="tl-dot"></span>
               <span class="tl-date-text">${text}</span>
@@ -376,8 +405,10 @@ function renderTimelineView(assets) {
   `;
 }
 
-function renderTimelineEvent({ kind, a }) {
+function renderTimelineEvent({ date, kind, a }) {
   const k = TIMELINE_KINDS[kind];
+  const markable = isLoanInterestEvent(kind, a);
+  const done = markable && isInterestDone(a, date);
   const memberHTML = a.member_id
     ? `<span class="member-chip" style="background:${escapeHtml(a.member_color)}">${escapeHtml(a.member_name)}</span>`
     : '';
@@ -394,14 +425,22 @@ function renderTimelineEvent({ kind, a }) {
        </div>`
     : `<div class="tl-event-value">${fmtVND(a.value)}</div>`;
 
+  const isPay = kind === 'pay';
+  const doneHTML = done ? `<span class="badge pos">✓ ${isPay ? 'Đã trả lãi' : 'Đã nhận lãi'}</span>` : '';
+  const actionHTML = !markable ? ''
+    : done
+      ? `<button class="small secondary" data-act="interest-undo" data-id="${a.id}" data-date="${escapeHtml(date)}">Hoàn tác</button>`
+      : `<button class="small secondary" data-act="interest-done" data-id="${a.id}" data-date="${escapeHtml(date)}">${isPay ? 'Đã trả' : 'Đã nhận'}</button>`;
+
   return `
-    <div class="tl-event">
+    <div class="tl-event${done ? ' done' : ''}">
       <span class="tl-event-icon">${k.icon}</span>
       <div class="tl-event-main">
         <div class="ar-name-line">${memberHTML}<strong>${escapeHtml(a.name)}</strong></div>
-        <div class="muted-sm">${k.label} · ${escapeHtml(a.group_icon)} ${escapeHtml(a.group_name)}${rate}</div>
+        <div class="muted-sm">${k.label} · ${escapeHtml(a.group_icon)} ${escapeHtml(a.group_name)}${rate} ${doneHTML}</div>
       </div>
       ${amountHTML}
+      ${actionHTML ? `<div class="tl-event-action">${actionHTML}</div>` : ''}
     </div>
   `;
 }
@@ -533,6 +572,7 @@ function interestPaymentChip(a, nextPay) {
   d.setHours(0, 0, 0, 0);
   const diffDays = Math.round((d - today) / 86400000);
   if (diffDays < 0 || diffDays > maturityWarnDays) return '';
+  if (isInterestDone(a, nextPay)) return '';
   const isPay = a.group_id === 'di-vay';
   const action = isPay ? 'trả lãi' : 'nhận lãi';
   const Action = isPay ? 'Trả lãi' : 'Nhận lãi';
@@ -542,7 +582,24 @@ function interestPaymentChip(a, nextPay) {
   return `<span class="badge warn">Sắp ${action}: ${diffDays} ngày</span>`;
 }
 
-function bindRowActions(assets, members, reload) {
+function bindRowActions(assets, members, reload, redisplay) {
+  document.querySelectorAll('#asset-list [data-act="interest-done"], #asset-list [data-act="interest-undo"]').forEach((btn) => {
+    btn.onclick = async () => {
+      const markDone = btn.dataset.act === 'interest-done';
+      btn.disabled = true;
+      btn.classList.add('btn-loading');
+      try {
+        await saveInterestDone(btn.dataset.id, markDone ? btn.dataset.date : null);
+        toast(markDone ? 'Đã đánh dấu — sẽ không nhắc kỳ này nữa' : 'Đã bỏ đánh dấu');
+        redisplay();
+      } catch (err) {
+        btn.disabled = false;
+        btn.classList.remove('btn-loading');
+        toast('Lỗi: ' + err.message);
+      }
+    };
+  });
+
   document.querySelectorAll('#asset-list .asset-group-header').forEach((header) => {
     header.onclick = () => header.closest('.asset-group-section').classList.toggle('collapsed');
     const shareBtn = header.querySelector('[data-act="share-group"]');

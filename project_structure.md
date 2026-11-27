@@ -180,6 +180,7 @@ Cron daily (`0 1 * * *` = 08:00 Vietnam) loop từng user → `sendDailyNotifica
 1. `buildNotificationSummary(env, userId)` đọc ngưỡng `notify.maturity_days_ahead` (per-user, default 3) → query 2 nhóm:
    - Assets có `maturity_date` rơi trong cửa sổ `[today, today+N]`.
    - Loans (`cho-vay`/`di-vay`) có `interest_payment_day` set, compute `nextInterestPaymentDate()` (dùng chung từ `_utils.js`: cycle `monthly`/`quarterly`, bỏ qua ngày ≤ `start_date` và sau `maturity_date`), include nếu daysOut ≤ N.
+   - Bỏ qua kỳ lãi user đã bấm "Đã nhận"/"Đã trả" trên Timeline (trả sớm): `user_settings['notify.interest_done']` = `{ assetId: 'YYYY-MM-DD' }`, chỉ khớp đúng ngày đó nên tự hết hiệu lực khi qua ngày; frontend prune entry cũ mỗi lần ghi. Timeline hiển thị event đó mờ + nút "Hoàn tác", chip "Sắp nhận/trả lãi" bị ẩn.
 2. Nếu summary có item → encrypt payload `{title, body, url}` với aes128gcm cho từng row trong `push_subscriptions` của user, POST tới `endpoint` kèm VAPID JWT.
 3. Endpoint trả 404/410 → row tự xoá. 200/201/202 → bump `last_used_at`.
 

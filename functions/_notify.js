@@ -18,14 +18,17 @@ const SUBTYPE_LABELS = {
 };
 
 export async function buildNotificationSummary(env, userId, now = new Date()) {
-  // Per-user threshold (days). Default 3.
-  const row = await env.DB.prepare(
-    "SELECT value FROM user_settings WHERE user_id = ? AND key = 'notify.maturity_days_ahead'",
-  ).bind(userId).first();
-  let days = 3;
-  if (row?.value) {
-    try { days = Number(JSON.parse(row.value)) || 3; } catch {}
-  }
+  // Per-user threshold (days, default 3) + loan interest payments the user
+  // already marked as received/paid ({ [assetId]: 'YYYY-MM-DD' }).
+  const { results: settingRows = [] } = await env.DB.prepare(
+    "SELECT key, value FROM user_settings WHERE user_id = ? AND key IN ('notify.maturity_days_ahead', 'notify.interest_done')",
+  ).bind(userId).all();
+  const setting = (k) => {
+    const v = settingRows.find((r) => r.key === k)?.value;
+    try { return v ? JSON.parse(v) : null; } catch { return null; }
+  };
+  const days = Number(setting('notify.maturity_days_ahead')) || 3;
+  const interestDone = setting('notify.interest_done') || {};
 
   const today = now.toISOString().slice(0, 10);
   const horizon = new Date(now.getTime() + days * 86400000).toISOString().slice(0, 10);
@@ -70,7 +73,7 @@ export async function buildNotificationSummary(env, userId, now = new Date()) {
   const todayUTC = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   for (const a of loans) {
     const next = nextInterestPaymentDate(a, now);
-    if (!next) continue;
+    if (!next || interestDone[a.id] === next) continue;
     const daysOut = Math.round((new Date(next) - todayUTC) / 86400000);
     if (daysOut < 0 || daysOut > days) continue;
     const isReceive = a.group_id === 'cho-vay';

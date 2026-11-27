@@ -1387,6 +1387,10 @@ button.secondary.active { border-color: var(--primary); color: var(--primary); }
 .tl-event-value.pos { color: var(--success); }
 .tl-event-value.neg { color: var(--danger); }
 .tl-event-value .muted-sm { font-weight: 400; }
+.tl-event.done .tl-event-main,
+.tl-event.done .tl-event-value,
+.tl-event.done .tl-event-icon { opacity: 0.55; }
+.tl-event-action { flex: 0 0 auto; }
 
 /* ── Asset list grid (replaces <table>, no horizontal scroll on mobile) ─── */
 .asset-list {
@@ -1448,6 +1452,8 @@ button.secondary.active { border-color: var(--primary); color: var(--primary); }
   .ar-pnl { text-align: right; align-self: start; }
   .ar-liquid { text-align: left; }
   .ar-actions { align-self: end; }
+  .tl-event { flex-wrap: wrap; }
+  .tl-event-action { flex-basis: 100%; display: flex; justify-content: flex-end; }
 }
 
 /* Tablet + laptop (641-1279px): 2-row layout, hiển thị tất cả */

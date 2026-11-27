@@ -146,6 +146,10 @@ function, which calls the same `runSnapshot` (but **does not** refresh prices).
 For every user, builds a summary of assets approaching `maturity_date` AND
 loans with a periodic interest payment due within the user's configurable
 window (default 3 days, stored under `user_settings['notify.maturity_days_ahead']`).
+Loan interest payments marked "Đã nhận" / "Đã trả" on the assets Timeline
+(paid ahead of the due date) are skipped; the marks live in
+`user_settings['notify.interest_done']` as `{ assetId: 'YYYY-MM-DD' }` and
+stop matching once that payment date has passed.
 If the summary is non-empty, it sends a Web Push to every row in that user's
 `push_subscriptions`.
 
