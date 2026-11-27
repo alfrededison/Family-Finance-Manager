@@ -1390,7 +1390,7 @@ button.secondary.active { border-color: var(--primary); color: var(--primary); }
 .tl-event.done .tl-event-main,
 .tl-event.done .tl-event-value,
 .tl-event.done .tl-event-icon { opacity: 0.55; }
-.tl-event-action { flex: 0 0 auto; }
+.tl-event-action { flex: 0 0 auto; display: flex; gap: 4px; }
 
 /* ── Asset list grid (replaces <table>, no horizontal scroll on mobile) ─── */
 .asset-list {

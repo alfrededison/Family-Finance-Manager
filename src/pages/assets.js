@@ -427,20 +427,24 @@ function renderTimelineEvent({ date, kind, a }) {
 
   const isPay = kind === 'pay';
   const doneHTML = done ? `<span class="badge pos">✓ ${isPay ? 'Đã trả lãi' : 'Đã nhận lãi'}</span>` : '';
-  const actionHTML = !markable ? ''
+  const interestBtn = !markable ? ''
     : done
       ? `<button class="small secondary" data-act="interest-undo" data-id="${a.id}" data-date="${escapeHtml(date)}">Hoàn tác</button>`
       : `<button class="small secondary" data-act="interest-done" data-id="${a.id}" data-date="${escapeHtml(date)}">${isPay ? 'Đã trả' : 'Đã nhận'}</button>`;
 
   return `
-    <div class="tl-event${done ? ' done' : ''}">
+    <div class="tl-event${done ? ' done' : ''}" data-id="${a.id}">
       <span class="tl-event-icon">${k.icon}</span>
       <div class="tl-event-main">
         <div class="ar-name-line">${memberHTML}<strong>${escapeHtml(a.name)}</strong></div>
         <div class="muted-sm">${k.label} · ${escapeHtml(a.group_icon)} ${escapeHtml(a.group_name)}${rate} ${doneHTML}</div>
       </div>
       ${amountHTML}
-      ${actionHTML ? `<div class="tl-event-action">${actionHTML}</div>` : ''}
+      <div class="tl-event-action">
+        ${interestBtn}
+        <button class="small secondary icon-btn" data-act="share" title="Chia sẻ ảnh" aria-label="Chia sẻ ảnh">${SHARE_ICON}</button>
+        <button class="small secondary" data-act="edit">Sửa</button>
+      </div>
     </div>
   `;
 }
@@ -612,6 +616,12 @@ function bindRowActions(assets, members, reload, redisplay) {
         if (group) shareGroup(group, items);
       };
     }
+  });
+
+  document.querySelectorAll('#asset-list .tl-event[data-id]').forEach((evt) => {
+    const asset = assets.find((a) => a.id === Number(evt.dataset.id));
+    evt.querySelector('[data-act="share"]').onclick = () => shareAsset(asset);
+    evt.querySelector('[data-act="edit"]').onclick = () => openAssetModal(asset, members, reload);
   });
 
   document.querySelectorAll('#asset-list .asset-row[data-id]').forEach((row) => {
